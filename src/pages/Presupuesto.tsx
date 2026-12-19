@@ -19,6 +19,7 @@ export function Presupuesto() {
       <PageHead
         kicker="Capítulo 02"
         title="Presupuesto"
+        num="02"
         lead="Define cuánto entra al mes y reparte cada sol en tres grupos: lo esencial, lo que ahorras y lo que disfrutas."
       />
 
@@ -56,10 +57,36 @@ export function Presupuesto() {
       </div>
 
       <Card kicker="Cierre del mes" title="Tu presupuesto en una línea">
+        <div className="mb-6 flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-line/60">
+          {ITEM_GROUPS.map((g) => {
+            const total = groupTotal(b, g.key);
+            return (
+              <div
+                key={g.key}
+                className={`bar-fill h-full ${g.key === "essentials" ? "bg-ink" : g.key === "savings" ? "bg-positive" : "bg-accent"}`}
+                style={{ width: `${(total / Math.max(income, budgeted, 1)) * 100}%` }}
+                title={`${g.label}: ${money(total, "PEN", 0)}`}
+              />
+            );
+          })}
+          {diff > 0 && (
+            <div
+              className="bar-fill h-full bg-line"
+              style={{ width: `${(diff / Math.max(income, budgeted, 1)) * 100}%` }}
+              title={`Sin asignar: ${money(diff, "PEN", 0)}`}
+            />
+          )}
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Metric label="Ingreso neto" value={money(income)} />
           <Metric label="Presupuestado" value={money(budgeted)} />
           <Metric label={diff >= 0 ? "Sin asignar" : "Déficit"} value={money(Math.abs(diff))} hint={diff >= 0 ? "Cuenta como ahorro potencial" : "Ajusta rubros o revisa tu ingreso"} />
+        </div>
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-muted">
+          <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-ink" aria-hidden="true" />Esenciales {money(groupTotal(b, "essentials"), "PEN", 0)}</span>
+          <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-positive" aria-hidden="true" />Ahorro {money(groupTotal(b, "savings"), "PEN", 0)}</span>
+          <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />Lujos {money(groupTotal(b, "luxuries"), "PEN", 0)}</span>
+          {diff > 0 && <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-line" aria-hidden="true" />Sin asignar {money(diff, "PEN", 0)}</span>}
         </div>
         <p className="mt-4 text-xs leading-relaxed text-muted">
           {diff >= 0
@@ -113,7 +140,7 @@ function GroupEditor({
             <li key={it.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <input
-                  className="input min-w-[130px] flex-1"
+                  className="input min-w-0 flex-1"
                   value={it.name}
                   maxLength={60}
                   placeholder="Nombre"
@@ -123,7 +150,7 @@ function GroupEditor({
                 <NumInput
                   value={it.monthly}
                   placeholder="0"
-                  className="w-24 text-right"
+                  className="w-20 shrink-0 text-right"
                   aria-label={`Monto mensual de ${it.name || title}`}
                   onChange={(v) => updateItem(it.id, { monthly: v })}
                 />

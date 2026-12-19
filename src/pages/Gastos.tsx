@@ -58,6 +58,7 @@ export function Gastos() {
       <PageHead
         kicker="Capítulo 03"
         title="Gastos"
+        num="03"
         lead="Anota lo que realmente sale de tu bolsillo y compáralo contra lo que presupuestaste. Un gasto a la vez."
       />
 
@@ -84,27 +85,27 @@ export function Gastos() {
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Gastado en el mes" value={money(spent, "PEN", 0)} note={`${rows.length} movimiento${rows.length === 1 ? "" : "s"}`} />
-        <Stat label="Presupuestado" value={money(budgeted, "PEN", 0)} note="Suma de tus rubros mensuales" />
+        <Stat label="Gastado en el mes" value={spent} note={`${rows.length} movimiento${rows.length === 1 ? "" : "s"}`} />
+        <Stat label="Presupuestado" value={budgeted} note="Suma de tus rubros mensuales" />
         <Stat
           label={diff >= 0 ? "Queda del presupuesto" : "Excedido"}
-          value={money(Math.abs(diff), "PEN", 0)}
+          value={Math.abs(diff)}
           note={diff >= 0 ? "Todavía puedes gastar esto" : "Gastaste más de lo presupuestado"}
           accent={diff < 0}
         />
       </div>
 
-      <div className="mb-6 grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card kicker="Nuevo movimiento" title="Registrar gasto" className="self-start">
           <form onSubmit={addExpense} className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <label>
+              <label className="min-w-0">
                 <span className="label">Fecha</span>
-                <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} required />
+                <input type="date" className="input min-w-0" value={date} onChange={(e) => setDate(e.target.value)} required />
               </label>
-              <label>
+              <label className="min-w-0">
                 <span className="label">Monto (S/)</span>
-                <NumInput key={seq} value={amount} onChange={setAmount} placeholder="0.00" />
+                <NumInput key={seq} value={amount} onChange={setAmount} placeholder="0.00" className="min-w-0" />
               </label>
             </div>
             <label>

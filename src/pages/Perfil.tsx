@@ -51,6 +51,7 @@ export function Perfil() {
       <PageHead
         kicker="Capítulo 06"
         title="Perfil y respaldo"
+        num="06"
         lead="Cómo te llamas, en qué moneda piensas y cómo guardas una copia de tus datos."
       />
 

@@ -16,18 +16,19 @@ export function Deudas() {
       <PageHead
         kicker="Capítulo 04"
         title="Deudas y tarjetas"
+        num="04"
         lead="Lo que debes en soles y dólares, cuánto te cuesta al mes y cuánto llevas abonado."
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat
           label="Deuda total"
-          value={money(total, "PEN", 0)}
+          value={total}
           note={`${b.debts.length} registrada${b.debts.length === 1 ? "" : "s"} · ${active} con saldo`}
         />
         <Stat
           label="Intereses estimados / mes"
-          value={money(interest, "PEN", 0)}
+          value={interest}
           note="Saldo × tasa anual ÷ 12"
           accent={interest > 0}
         />

@@ -15,14 +15,15 @@ export function Ahorros() {
       <PageHead
         kicker="Capítulo 05"
         title="Ahorros y cuentas"
+        num="05"
         lead="Separa lo que puedes usar hoy de lo que estás guardando, y sigue tus metas y bienes."
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Disponible hoy" value={money(acc.available, "PEN", 0)} note="Cuentas de uso diario" />
-        <Stat label="Ahorrado" value={money(acc.savings, "PEN", 0)} note="Cuentas de ahorro" />
-        <Stat label="Bienes" value={money(assets, "PEN", 0)} note="Lo que posees y podrías vender" />
-        <Stat label="Total" value={money(acc.available + acc.savings + assets, "PEN", 0)} note="Antes de descontar deudas" />
+        <Stat label="Disponible hoy" value={acc.available} note="Cuentas de uso diario" />
+        <Stat label="Ahorrado" value={acc.savings} note="Cuentas de ahorro" />
+        <Stat label="Bienes" value={assets} note="Lo que posees y podrías vender" />
+        <Stat label="Total" value={acc.available + acc.savings + assets} note="Antes de descontar deudas" />
       </div>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
@@ -68,43 +69,49 @@ function AccountsCard() {
       ) : (
         <ul className="space-y-2.5">
           {accounts.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-2">
-              <input
-                className="input min-w-[130px] flex-1"
-                value={a.name}
-                maxLength={60}
-                aria-label="Nombre de la cuenta"
-                onChange={(e) => patch(a.id, { name: e.target.value })}
-              />
-              <NumInput
-                value={a.balance}
-                placeholder="0.00"
-                className="w-28 text-right"
-                aria-label={`Saldo de ${a.name || "la cuenta"}`}
-                onChange={(v) => patch(a.id, { balance: v })}
-              />
-              <select
-                className="select-sm"
-                value={a.kind}
-                aria-label={`Tipo de cuenta ${a.name || ""}`}
-                onChange={(e) => patch(a.id, { kind: e.target.value as AccountKind })}
-              >
-                <option value="available">Disponible</option>
-                <option value="savings">Ahorro</option>
-              </select>
-              <select
-                className="select-sm"
-                value={a.currency}
-                aria-label={`Moneda de la cuenta ${a.name || ""}`}
-                onChange={(e) => patch(a.id, { currency: e.target.value as Currency })}
-              >
-                <option value="PEN">S/</option>
-                <option value="USD">US$</option>
-              </select>
-              <RemoveButton
-                label={`Quitar cuenta ${a.name || ""}`}
-                onClick={() => update((prev) => ({ ...prev, accounts: prev.accounts.filter((x) => x.id !== a.id) }))}
-              />
+            <li key={a.id} className="rounded-sm border border-line/70 bg-paper/40 p-2.5 transition-colors duration-200 focus-within:border-ink/30">
+              <div className="flex items-center gap-2">
+                <input
+                  className="input min-w-0 flex-1 bg-surface"
+                  value={a.name}
+                  maxLength={60}
+                  aria-label="Nombre de la cuenta"
+                  onChange={(e) => patch(a.id, { name: e.target.value })}
+                />
+                <NumInput
+                  value={a.balance}
+                  placeholder="0.00"
+                  className="w-28 shrink-0 bg-surface text-right"
+                  aria-label={`Saldo de ${a.name || "la cuenta"}`}
+                  onChange={(v) => patch(a.id, { balance: v })}
+                />
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <select
+                  className="select-sm"
+                  value={a.kind}
+                  aria-label={`Tipo de cuenta ${a.name || ""}`}
+                  onChange={(e) => patch(a.id, { kind: e.target.value as AccountKind })}
+                >
+                  <option value="available">Disponible</option>
+                  <option value="savings">Ahorro</option>
+                </select>
+                <select
+                  className="select-sm"
+                  value={a.currency}
+                  aria-label={`Moneda de la cuenta ${a.name || ""}`}
+                  onChange={(e) => patch(a.id, { currency: e.target.value as Currency })}
+                >
+                  <option value="PEN">S/</option>
+                  <option value="USD">US$</option>
+                </select>
+                <div className="ml-auto">
+                  <RemoveButton
+                    label={`Quitar cuenta ${a.name || ""}`}
+                    onClick={() => update((prev) => ({ ...prev, accounts: prev.accounts.filter((x) => x.id !== a.id) }))}
+                  />
+                </div>
+              </div>
             </li>
           ))}
         </ul>

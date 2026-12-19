@@ -46,13 +46,15 @@ function SideNav({ page }: { page: PageId }) {
             key={p.id}
             href={`#${p.id}`}
             aria-current={active ? "page" : undefined}
-            className={`flex items-baseline gap-3 rounded-sm px-2 py-2 text-[15px] transition-colors ${
-              active ? "font-medium text-ink" : "text-muted hover:text-ink"
+            className={`group flex items-baseline gap-3 rounded-sm px-3 py-2.5 text-[15px] transition-all duration-300 ${
+              active
+                ? "bg-ink font-medium text-paper shadow-[3px_3px_0_var(--color-accent)]"
+                : "text-muted hover:translate-x-1 hover:text-ink"
             }`}
           >
-            <span className={`num text-[10px] tracking-[0.14em] ${active ? "text-accent" : "text-muted/70"}`}>{p.num}</span>
+            <span className={`num text-[10px] tracking-[0.14em] ${active ? "text-accent-soft" : "text-muted/70"}`}>{p.num}</span>
             <span>{p.label}</span>
-            {active && <span className="ml-auto h-1.5 w-1.5 self-center rounded-full bg-accent" aria-hidden="true" />}
+            {active && <span className="ml-auto h-1.5 w-1.5 self-center rounded-full bg-accent-soft" aria-hidden="true" />}
           </a>
         );
       })}
@@ -74,9 +76,9 @@ function BottomNav({ page }: { page: PageId }) {
               key={p.id}
               href={`#${p.id}`}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center gap-1.5 py-2.5 text-[10px] whitespace-nowrap ${active ? "font-semibold text-ink" : "text-muted"}`}
+              className={`flex flex-col items-center gap-1.5 py-2.5 text-[10px] whitespace-nowrap transition-colors duration-300 ${active ? "font-semibold text-ink" : "text-muted"}`}
             >
-              <span className={`h-0.5 w-4 rounded-full ${active ? "bg-accent" : "bg-transparent"}`} aria-hidden="true" />
+              <span className={`h-0.5 rounded-full transition-all duration-300 ${active ? "w-5 bg-accent" : "w-1.5 bg-line"}`} aria-hidden="true" />
               {p.label}
             </a>
           );
@@ -114,6 +116,37 @@ function Shell() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  // Aparición escalonada de tarjetas al entrar en pantalla (también las creadas después).
+  useEffect(() => {
+    const root = document.getElementById("contenido");
+    if (!root || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("in");
+          io.unobserve(entry.target);
+        }
+      },
+      { rootMargin: "0px 0px -6% 0px", threshold: 0.06 },
+    );
+    let n = 0;
+    const scan = () => {
+      root.querySelectorAll<HTMLElement>(".card:not(.reveal):not(.no-reveal)").forEach((el) => {
+        el.classList.add("reveal");
+        el.style.setProperty("--reveal-delay", `${(n++ % 4) * 70}ms`);
+        io.observe(el);
+      });
+    };
+    scan();
+    const mo = new MutationObserver(scan);
+    mo.observe(root, { childList: true, subtree: true });
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+    };
+  }, [page]);
 
   return (
     <div className="min-h-dvh">
