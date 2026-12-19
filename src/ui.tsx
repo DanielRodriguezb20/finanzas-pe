@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { gsap, useGSAP } from "./motion";
 import { money } from "./shared/format";
 import type { Currency } from "./shared/types";
 
@@ -46,57 +47,59 @@ export function NumInput({ value, onChange, className = "", onBlur, ...rest }: N
   );
 }
 
-/** Interpola un número hacia su valor nuevo con easing; con movimiento reducido salta directo. */
-export function useAnimatedNumber(value: number, duration = 800): number {
-  const [display, setDisplay] = useState(0);
-  const fromRef = useRef(0);
-  const rafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const from = fromRef.current;
-    if (reduced || from === value) {
-      fromRef.current = value;
-      setDisplay(value);
-      return;
-    }
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const current = from + (value - from) * eased;
-      fromRef.current = current;
-      setDisplay(current);
-      if (t < 1) rafRef.current = requestAnimationFrame(tick);
-      else fromRef.current = value;
-    };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, [value, duration]);
-
-  return display;
-}
-
+/** Cuenta desde el valor anterior hasta el nuevo con GSAP; con movimiento reducido salta directo. */
 export function AnimatedMoney({
   value,
   currency = "PEN",
   decimals = 0,
-  duration = 900,
+  duration = 1.1,
 }: {
   value: number;
   currency?: Currency;
   decimals?: number;
+  /** Segundos. */
   duration?: number;
 }) {
-  const v = useAnimatedNumber(value, duration);
-  return <span className="num">{money(v, currency, decimals)}</span>;
+  const [display, setDisplay] = useState(0);
+  const fromRef = useRef(0);
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        if (fromRef.current === value) {
+          setDisplay(value);
+          return;
+        }
+        const state = { v: fromRef.current };
+        gsap.to(state, {
+          v: value,
+          duration,
+          ease: "power3.out",
+          onUpdate: () => {
+            fromRef.current = state.v;
+            setDisplay(state.v);
+          },
+          onComplete: () => {
+            fromRef.current = value;
+            setDisplay(value);
+          },
+        });
+      });
+      mm.add("(prefers-reduced-motion: reduce)", () => {
+        fromRef.current = value;
+        setDisplay(value);
+      });
+    },
+    { dependencies: [value, duration], revertOnUpdate: true },
+  );
+
+  return <span className="num">{money(display, currency, decimals)}</span>;
 }
 
 export function PageHead({ kicker, title, lead, num }: { kicker: string; title: string; lead?: string; num?: string }) {
   return (
-    <header className="relative mb-10 overflow-hidden">
+    <header className="page-head relative mb-10 overflow-hidden">
       <div className="ph-rule h-0.5 w-full bg-ink" />
       <div className="relative flex items-start justify-between gap-4 pt-5">
         <div className="min-w-0">
@@ -196,9 +199,30 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function Bar({ value, className = "bg-ink" }: { value: number; className?: string }) {
   const w = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  const fillRef = useRef<HTMLDivElement>(null);
+  const prev = useRef(0);
+
+  useGSAP(
+    () => {
+      const el = fillRef.current;
+      if (!el) return;
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const from = prev.current;
+        prev.current = w;
+        gsap.fromTo(
+          el,
+          { width: `${from}%` },
+          { width: `${w}%`, duration: from === 0 ? 0.9 : 0.45, delay: from === 0 ? 0.12 : 0, ease: "power3.out" },
+        );
+      });
+    },
+    { dependencies: [w], revertOnUpdate: true },
+  );
+
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-line/70" role="presentation">
-      <div className={`bar-fill h-full rounded-full ${className}`} style={{ width: `${w}%` }} />
+      <div ref={fillRef} className={`h-full rounded-full ${className}`} style={{ width: `${w}%` }} />
     </div>
   );
 }

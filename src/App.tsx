@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { gsap, ScrollTrigger, useGSAP } from "./motion";
 import { Ahorros } from "./pages/Ahorros";
 import { Deudas } from "./pages/Deudas";
 import { Gastos } from "./pages/Gastos";
@@ -48,7 +49,7 @@ function SideNav({ page }: { page: PageId }) {
             aria-current={active ? "page" : undefined}
             className={`group flex items-baseline gap-3 rounded-sm px-3 py-2.5 text-[15px] transition-all duration-300 ${
               active
-                ? "bg-ink font-medium text-paper shadow-[3px_3px_0_var(--color-accent)]"
+                ? "bg-wine font-medium text-paper shadow-[3px_3px_0_#d9a3ad]"
                 : "text-muted hover:translate-x-1 hover:text-ink"
             }`}
           >
@@ -107,6 +108,7 @@ function CurrentPage({ page }: { page: PageId }) {
 
 function Shell() {
   const [page, setPage] = useState<PageId>(readHash);
+  const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const onHash = () => {
@@ -117,36 +119,95 @@ function Shell() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // Aparición escalonada de tarjetas al entrar en pantalla (también las creadas después).
-  useEffect(() => {
-    const root = document.getElementById("contenido");
-    if (!root || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          entry.target.classList.add("in");
-          io.unobserve(entry.target);
+  // Entrada de página, cabecera y tarjetas al hacer scroll (GSAP + ScrollTrigger).
+  useGSAP(
+    () => {
+      const root = mainRef.current;
+      if (!root) return;
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const shell = root.querySelector(".page-shell");
+        if (shell) {
+          gsap.fromTo(
+            shell,
+            { y: 12, autoAlpha: 0 },
+            { y: 0, autoAlpha: 1, duration: 0.5, ease: "power3.out", clearProps: "transform,opacity,visibility" },
+          );
         }
-      },
-      { rootMargin: "0px 0px -6% 0px", threshold: 0.06 },
-    );
-    let n = 0;
-    const scan = () => {
-      root.querySelectorAll<HTMLElement>(".card:not(.reveal):not(.no-reveal)").forEach((el) => {
-        el.classList.add("reveal");
-        el.style.setProperty("--reveal-delay", `${(n++ % 4) * 70}ms`);
-        io.observe(el);
+
+        const head = root.querySelector(".page-head");
+        if (head) {
+          const tl = gsap.timeline({ delay: 0.06, defaults: { ease: "power3.out" } });
+          const rule = head.querySelector(".ph-rule");
+          if (rule) tl.fromTo(rule, { scaleX: 0 }, { scaleX: 1, duration: 0.7, transformOrigin: "left center" });
+          tl.fromTo(
+            head.querySelectorAll(".ph-kicker, .ph-title, .ph-lead"),
+            { y: 18, autoAlpha: 0 },
+            { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.08, clearProps: "transform,opacity,visibility" },
+            0.05,
+          ).fromTo(
+            head.querySelectorAll(".ph-num"),
+            { x: 26, autoAlpha: 0 },
+            { x: 0, autoAlpha: 1, duration: 0.8, clearProps: "transform,opacity,visibility" },
+            0.1,
+          );
+        }
+
+        const seen = new WeakSet<Element>();
+        const triggers: ScrollTrigger[] = [];
+        let count = 0;
+        let added = false;
+
+        function scan() {
+          if (!root) return;
+          root.querySelectorAll<HTMLElement>(".card:not(.no-reveal)").forEach((el) => {
+            if (seen.has(el)) return;
+            seen.add(el);
+            added = true;
+            const r = el.getBoundingClientRect();
+            if (r.top < window.innerHeight * 0.94 && r.bottom > 0) {
+              const delay = (count++ % 4) * 0.07;
+              gsap.fromTo(
+                el,
+                { y: 22, autoAlpha: 0 },
+                { y: 0, autoAlpha: 1, duration: 0.7, delay, ease: "power3.out", clearProps: "transform,opacity,visibility" },
+              );
+            } else {
+              gsap.set(el, { y: 24, autoAlpha: 0 });
+              triggers.push(
+                ScrollTrigger.create({
+                  trigger: el,
+                  start: "top 92%",
+                  once: true,
+                  onEnter: () =>
+                    gsap.to(el, {
+                      y: 0,
+                      autoAlpha: 1,
+                      duration: 0.7,
+                      ease: "power3.out",
+                      clearProps: "transform,opacity,visibility",
+                    }),
+                }),
+              );
+            }
+          });
+          if (added) {
+            added = false;
+            ScrollTrigger.refresh();
+          }
+        }
+
+        scan();
+        const mo = new MutationObserver(scan);
+        mo.observe(root, { childList: true, subtree: true });
+        return () => {
+          mo.disconnect();
+          triggers.forEach((t) => t.kill());
+        };
       });
-    };
-    scan();
-    const mo = new MutationObserver(scan);
-    mo.observe(root, { childList: true, subtree: true });
-    return () => {
-      io.disconnect();
-      mo.disconnect();
-    };
-  }, [page]);
+    },
+    { dependencies: [page], scope: mainRef, revertOnUpdate: true },
+  );
 
   return (
     <div className="min-h-dvh">
@@ -175,8 +236,8 @@ function Shell() {
             <span className="kicker">S/ · US$</span>
           </header>
 
-          <main id="contenido" className="mx-auto w-full max-w-5xl px-5 pt-8 pb-28 md:px-10 md:pt-12 md:pb-16">
-            <div key={page} className="page-enter">
+          <main ref={mainRef} id="contenido" className="mx-auto w-full max-w-5xl px-5 pt-8 pb-28 md:px-10 md:pt-12 md:pb-16">
+            <div key={page} className="page-shell">
               <CurrentPage page={page} />
             </div>
           </main>

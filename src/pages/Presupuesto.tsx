@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { gsap, useGSAP } from "../motion";
 import { useBudget } from "../store";
 import { budgetedTotal, groupTotal, netIncome } from "../shared/calc";
 import { money } from "../shared/format";
@@ -61,18 +62,18 @@ export function Presupuesto() {
           {ITEM_GROUPS.map((g) => {
             const total = groupTotal(b, g.key);
             return (
-              <div
+              <Segment
                 key={g.key}
-                className={`bar-fill h-full ${g.key === "essentials" ? "bg-ink" : g.key === "savings" ? "bg-positive" : "bg-accent"}`}
-                style={{ width: `${(total / Math.max(income, budgeted, 1)) * 100}%` }}
+                pct={(total / Math.max(income, budgeted, 1)) * 100}
+                tone={g.key === "essentials" ? "bg-ink" : g.key === "savings" ? "bg-positive" : "bg-accent"}
                 title={`${g.label}: ${money(total, "PEN", 0)}`}
               />
             );
           })}
           {diff > 0 && (
-            <div
-              className="bar-fill h-full bg-line"
-              style={{ width: `${(diff / Math.max(income, budgeted, 1)) * 100}%` }}
+            <Segment
+              pct={(diff / Math.max(income, budgeted, 1)) * 100}
+              tone="bg-line"
               title={`Sin asignar: ${money(diff, "PEN", 0)}`}
             />
           )}
@@ -96,6 +97,24 @@ export function Presupuesto() {
       </Card>
     </>
   );
+}
+
+function Segment({ pct, tone, title }: { pct: number; tone: string; title: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      const el = ref.current;
+      if (!el) return;
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.fromTo(el, { width: "0%" }, { width: `${pct}%`, duration: 0.9, delay: 0.15, ease: "power3.out" });
+      });
+    },
+    { dependencies: [pct], revertOnUpdate: true },
+  );
+
+  return <div ref={ref} className={`h-full ${tone}`} style={{ width: `${pct}%` }} title={title} />;
 }
 
 function GroupEditor({

@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { gsap, useGSAP } from "../motion";
 import { useBudget } from "../store";
 import {
   accountsPen,
@@ -83,9 +85,54 @@ export function Resumen() {
     `US$ 1 = ${money(b.exchangeRate, "PEN", 2)}`,
   ];
 
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Portada: secuencia de entrada, sello giratorio y cinta infinita con GSAP.
+  useGSAP(
+    () => {
+      const root = rootRef.current;
+      if (!root) return;
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+        tl.fromTo(root.querySelector(".cv-meta"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.5 })
+          .fromTo(root.querySelector(".cv-title"), { y: 36, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.9 }, "-=0.3")
+          .fromTo(root.querySelector(".cv-lead"), { y: 20, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6 }, "-=0.55")
+          .fromTo(root.querySelector(".cv-net"), { y: 24, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.7 }, "-=0.45")
+          .fromTo(
+            root.querySelector(".cv-seal"),
+            { autoAlpha: 0, scale: 0.82, rotate: -12 },
+            { autoAlpha: 1, scale: 1, rotate: 0, duration: 0.9, ease: "back.out(1.5)" },
+            "-=0.55",
+          )
+          .fromTo(root.querySelectorAll(".cv-fact"), { y: 20, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.07 }, "-=0.5")
+          .fromTo(root.querySelector(".ticker"), { autoAlpha: 0, y: 12 }, { autoAlpha: 1, y: 0, duration: 0.6 }, "-=0.4");
+
+        const seal = root.querySelector(".seal svg");
+        if (seal) gsap.to(seal, { rotation: 360, duration: 28, ease: "none", repeat: -1, transformOrigin: "50% 50%" });
+
+        const track = root.querySelector(".ticker-track");
+        const box = root.querySelector(".ticker");
+        if (track && box) {
+          const loop = gsap.to(track, { xPercent: -50, duration: 58, ease: "none", repeat: -1 });
+          const pause = () => loop.pause();
+          const play = () => loop.play();
+          box.addEventListener("mouseenter", pause);
+          box.addEventListener("mouseleave", play);
+          return () => {
+            box.removeEventListener("mouseenter", pause);
+            box.removeEventListener("mouseleave", play);
+            loop.kill();
+          };
+        }
+      });
+    },
+    { scope: rootRef },
+  );
+
   return (
-    <>
-      <section className="cover relative mb-8 overflow-hidden rounded-sm bg-ink px-6 py-7 text-paper sm:px-9 sm:py-10 md:px-12 md:py-12">
+    <div ref={rootRef}>
+      <section className="cover relative mb-8 overflow-hidden rounded-sm px-6 py-7 text-paper sm:px-9 sm:py-10 md:px-12 md:py-12">
         <div className="relative z-10">
           <div className="cv-meta flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-paper/15 pb-4">
             <p className="kicker text-paper/70">Resumen · {monthLabel(month)}</p>
@@ -114,7 +161,7 @@ export function Resumen() {
               <div className="cv-net mt-9">
                 <p className="kicker text-paper/65">Patrimonio neto</p>
                 <p className="mt-2 font-display text-5xl leading-none tracking-[-0.03em] sm:text-6xl">
-                  <AnimatedMoney value={net} currency="PEN" duration={1500} />
+                  <AnimatedMoney value={net} currency="PEN" duration={1.6} />
                 </p>
                 <p className="mt-3 text-sm text-paper/70">
                   Cuentas {money(acc.available + acc.savings, "PEN", 0)} + bienes {money(assets, "PEN", 0)} − deudas{" "}
@@ -141,10 +188,10 @@ export function Resumen() {
 
           <div className="cv-lines mt-10 grid grid-cols-2 gap-px border border-paper/10 bg-paper/10 sm:grid-cols-4">
             {facts.map((f) => (
-              <div key={f.label} className="bg-ink px-4 py-4 sm:px-5">
+              <div key={f.label} className="cv-fact px-4 py-4 sm:px-5">
                 <p className="text-[10px] font-semibold tracking-[0.16em] text-paper/60 uppercase">{f.label}</p>
                 <p className={`mt-2 font-display text-[1.7rem] leading-none tracking-[-0.02em] sm:text-3xl ${f.accent ? "text-accent-soft" : ""}`}>
-                  <AnimatedMoney value={f.value} currency="PEN" duration={1300} />
+                  <AnimatedMoney value={f.value} currency="PEN" duration={1.4} />
                 </p>
                 <p className="mt-2 text-xs leading-snug text-paper/65">{f.note}</p>
               </div>
@@ -154,7 +201,7 @@ export function Resumen() {
       </section>
 
       <div className="ticker mb-8 flex overflow-hidden rounded-sm border border-line bg-surface" aria-hidden="true">
-        <span className="kicker hidden shrink-0 items-center border-r border-line bg-ink px-4 text-paper sm:flex">En cifras</span>
+        <span className="kicker hidden shrink-0 items-center border-r border-line bg-wine px-4 text-paper sm:flex">En cifras</span>
         <div className="ticker-window relative flex-1 overflow-hidden py-3">
           <div className="ticker-track">
             {[0, 1].map((half) => (
@@ -229,6 +276,6 @@ export function Resumen() {
           </div>
         )}
       </Card>
-    </>
+    </div>
   );
 }

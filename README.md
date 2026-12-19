@@ -27,6 +27,7 @@ Reglas de cálculo en `src/shared/calc.ts`, cubiertas por pruebas:
 
 - **React 19 + TypeScript + Vite** (sin router: navegación por hash `#resumen`, `#presupuesto`, …).
 - **Tailwind CSS 4** con tokens propios; la dirección visual está en [`DESIGN.md`](DESIGN.md).
+- **GSAP + @gsap/react** (`useGSAP`, `ScrollTrigger`) para timelines, contadores, barras, revelado al hacer scroll y cinta de cifras; respeta `prefers-reduced-motion` con `gsap.matchMedia`.
 - **Vitest** para la lógica de dominio y el saneamiento de respaldos.
 - **Persistencia:** un documento JSON en `localStorage` (`finanzas-pe:v1`). El store (`src/store.tsx`) expone `update`, `replace` y `reset`; conectar la nube luego es cambiar esa capa, no las pantallas.
 
@@ -52,6 +53,7 @@ src/
   App.tsx                 shell responsive (barra lateral / navegación inferior) y rutas hash
   main.tsx                arranque de React
   store.tsx               StoreProvider + useBudget (carga, guardado, replace/reset)
+  motion.ts               registro único de GSAP + useGSAP + ScrollTrigger
   styles.css              tokens Tailwind (@theme), componentes base y movimiento reducido
   ui.tsx                  PageHead, Card, Stat, Metric, Bar, Empty, Tag, NumInput, RemoveButton
   pages/
