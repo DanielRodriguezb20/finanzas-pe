@@ -6,7 +6,9 @@ import { Gastos } from "./pages/Gastos";
 import { Perfil } from "./pages/Perfil";
 import { Presupuesto } from "./pages/Presupuesto";
 import { Resumen } from "./pages/Resumen";
-import { StoreProvider } from "./store";
+import { useBudget, StoreProvider } from "./store";
+import { todayIso } from "./shared/format";
+import { fetchMarketRate } from "./shared/rate";
 
 const PAGES = [
   { id: "resumen", label: "Resumen", num: "01" },
@@ -30,7 +32,7 @@ function Brand() {
     <div>
       <p className="kicker">Edición personal · Perú</p>
       <p className="mt-2 font-display text-[30px] leading-none tracking-[-0.02em]">
-        Finanzas<span className="text-accent">.</span>
+        DeUna<span className="text-accent">.</span>
       </p>
       <p className="mt-2 text-xs leading-snug text-muted">Soles y dólares, en orden.</p>
     </div>
@@ -106,9 +108,34 @@ function CurrentPage({ page }: { page: PageId }) {
   }
 }
 
+/** Actualiza el tipo de cambio una vez al día con la referencia de mercado; si falla, queda el último bueno. */
+function useAutoRate() {
+  const { budget, update } = useBudget();
+  const busy = useRef(false);
+  useEffect(() => {
+    const today = todayIso();
+    if (budget.rateMeta.date === today || busy.current) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    busy.current = true;
+    fetchMarketRate()
+      .then((r) => {
+        update((prev) =>
+          prev.rateMeta.date === today ? prev : { ...prev, exchangeRate: r.rate, rateMeta: { source: "mercado", date: today } },
+        );
+      })
+      .catch(() => {
+        // Sin red o proveedor caído: se conserva el último tipo de cambio guardado.
+      })
+      .finally(() => {
+        busy.current = false;
+      });
+  }, [budget.rateMeta.date, update]);
+}
+
 function Shell() {
   const [page, setPage] = useState<PageId>(readHash);
   const mainRef = useRef<HTMLElement>(null);
+  useAutoRate();
 
   useEffect(() => {
     const onHash = () => {

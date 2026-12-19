@@ -3,6 +3,14 @@ export type ItemGroup = "essentials" | "savings" | "luxuries";
 export type IncomeType = "dependiente" | "independiente" | "mixto";
 export type DebtKind = "loan" | "card";
 export type AccountKind = "available" | "savings";
+export type PensionSystem = "none" | "onp" | "afp";
+export type RateSource = "manual" | "mercado" | "bcrp";
+
+export const PENSION_SYSTEMS: { key: PensionSystem; label: string }[] = [
+  { key: "none", label: "Sin descuento" },
+  { key: "onp", label: "ONP (13%)" },
+  { key: "afp", label: "AFP" },
+];
 
 export const ITEM_GROUPS: { key: ItemGroup; label: string; hint: string }[] = [
   { key: "essentials", label: "Esenciales", hint: "Vivienda, comida, transporte, servicios." },
@@ -46,6 +54,10 @@ export interface Debt {
   limit: number;
   /** Día de pago (1-31). 0 si no se definió. */
   dueDay: number;
+  /** Día de corte de la tarjeta (1-31). 0 si no se definió o no es tarjeta. */
+  cutDay: number;
+  /** Pago mensual planeado para simular el cronograma, en su moneda. 0 = sin plan. */
+  paymentPlan: number;
 }
 
 export interface DebtPayment {
@@ -95,6 +107,16 @@ export interface Budget {
   accounts: Account[];
   goals: Goal[];
   assets: Asset[];
+  /** Planilla peruana: aportes y beneficios de ley (cálculo referencial). */
+  peru: {
+    pension: PensionSystem;
+    /** Comisión de la AFP en % mensual (además del 10% de aporte y 1.37% de prima). */
+    afpCommission: number;
+    /** Meses trabajados en el semestre (1-6) para gratificación y CTS. */
+    months: number;
+  };
+  /** Origen y fecha del tipo de cambio vigente. */
+  rateMeta: { source: RateSource; date: string };
 }
 
 export const uid = (): string => {
@@ -115,6 +137,8 @@ export function emptyBudget(): Budget {
     accounts: [],
     goals: [],
     assets: [],
+    peru: { pension: "onp", afpCommission: 1.5, months: 6 },
+    rateMeta: { source: "manual", date: "" },
   };
 }
 
@@ -174,6 +198,8 @@ export function parseBudget(raw: unknown): Budget {
     rate: num(o.rate),
     limit: num(o.limit),
     dueDay: Math.min(31, Math.floor(num(o.dueDay))),
+    cutDay: Math.min(31, Math.floor(num(o.cutDay))),
+    paymentPlan: num(o.paymentPlan),
   }));
 
   b.payments = objects(raw.payments).map((o) => ({
@@ -206,6 +232,22 @@ export function parseBudget(raw: unknown): Budget {
     value: num(o.value),
     currency: currency(o.currency),
   }));
+
+  const peru = isObj(raw.peru) ? raw.peru : {};
+  b.peru = {
+    pension: PENSION_SYSTEMS.some((p) => p.key === peru.pension) ? (peru.pension as PensionSystem) : "onp",
+    afpCommission:
+      typeof peru.afpCommission === "number" && Number.isFinite(peru.afpCommission) && peru.afpCommission >= 0 && peru.afpCommission <= 20
+        ? peru.afpCommission
+        : 1.5,
+    months: Math.min(6, Math.max(1, Math.floor(num(peru.months)) || 6)),
+  };
+
+  const meta = isObj(raw.rateMeta) ? raw.rateMeta : {};
+  b.rateMeta = {
+    source: meta.source === "mercado" || meta.source === "bcrp" ? meta.source : "manual",
+    date: isoDate(meta.date),
+  };
 
   // Pagos huérfanos (de deudas que ya no existen) fuera.
   const debtIds = new Set(b.debts.map((d) => d.id));

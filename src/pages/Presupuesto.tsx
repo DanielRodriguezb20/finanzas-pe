@@ -1,9 +1,9 @@
 import { useRef, useState, type FormEvent } from "react";
 import { gsap, useGSAP } from "../motion";
 import { useBudget } from "../store";
-import { budgetedTotal, groupTotal, netIncome } from "../shared/calc";
+import { budgetedTotal, cts, gratificacion, groupTotal, netIncome, pensionDiscount, pensionRate } from "../shared/calc";
 import { money } from "../shared/format";
-import { ITEM_GROUPS, uid, type BudgetItem } from "../shared/types";
+import { ITEM_GROUPS, PENSION_SYSTEMS, uid, type BudgetItem, type PensionSystem } from "../shared/types";
 import { Card, Empty, Metric, NumInput, PageHead, RemoveButton } from "../ui";
 
 export function Presupuesto() {
@@ -43,6 +43,8 @@ export function Presupuesto() {
           Ingreso neto: <span className="num font-medium text-ink">{money(income)}</span>
         </p>
       </Card>
+
+      <PlanillaCard />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
         {ITEM_GROUPS.map((g) => (
@@ -96,6 +98,86 @@ export function Presupuesto() {
         </p>
       </Card>
     </>
+  );
+}
+
+function PlanillaCard() {
+  const { budget: b, update } = useBudget();
+  const sueldo = b.income.fixed;
+  const { pension, afpCommission, months } = b.peru;
+  const setPeru = (patch: Partial<typeof b.peru>) =>
+    update((prev) => ({ ...prev, peru: { ...prev.peru, ...patch } }));
+
+  const discount = pensionDiscount(sueldo, pension, afpCommission);
+  const grat = gratificacion(sueldo, months);
+  const ctsData = cts(sueldo, months);
+  const rate = pensionRate(pension, afpCommission);
+
+  return (
+    <Card kicker="Planilla Perú" title="Beneficios y descuentos de ley" className="mb-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <label>
+          <span className="label">Sistema pensionario</span>
+          <select className="input" value={pension} onChange={(e) => setPeru({ pension: e.target.value as PensionSystem })}>
+            {PENSION_SYSTEMS.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {pension === "afp" ? (
+          <label>
+            <span className="label">Comisión AFP (% mensual)</span>
+            <NumInput
+              value={afpCommission}
+              onChange={(v) => setPeru({ afpCommission: Math.min(20, v) })}
+              placeholder="1.5"
+            />
+          </label>
+        ) : (
+          <div className="hidden sm:block" aria-hidden="true" />
+        )}
+        <label>
+          <span className="label">Meses del semestre (1–6)</span>
+          <NumInput
+            value={months}
+            onChange={(v) => setPeru({ months: Math.min(6, Math.max(1, Math.floor(v) || 1)) })}
+            placeholder="6"
+          />
+        </label>
+      </div>
+
+      {sueldo <= 0 ? (
+        <p className="mt-4 text-sm leading-relaxed text-muted">
+          Registra tu <strong className="font-medium text-ink">sueldo fijo</strong> arriba para estimar tu gratificación, CTS y descuento previsional.
+        </p>
+      ) : (
+        <>
+          <div className="mt-5 grid gap-x-4 gap-y-5 border-t border-line pt-5 sm:grid-cols-3">
+            <Metric
+              label={pension === "none" ? "Sin descuento previsional" : `Descuento ${pension.toUpperCase()} (${rate.toFixed(2)}%)`}
+              value={money(discount)}
+              hint={`Neto estimado: ${money(sueldo - discount)}`}
+            />
+            <Metric
+              label="Gratificación (jul y dic)"
+              value={money(grat.total)}
+              hint={`${money(grat.base)} + ${money(grat.bonus)} de bono 9%`}
+            />
+            <Metric
+              label="CTS (may y nov)"
+              value={money(ctsData.deposit)}
+              hint={`Depósito semestral · base ${money(ctsData.computable)}`}
+            />
+          </div>
+          <p className="mt-4 text-xs leading-relaxed text-muted">
+            Estimación referencial con tu sueldo fijo. Gratificación y CTS no tienen descuento previsional; el 9% es la
+            bonificación extraordinaria (EsSalud). Se pagan en la primera quincena de julio, diciembre, mayo y noviembre.
+          </p>
+        </>
+      )}
+    </Card>
   );
 }
 

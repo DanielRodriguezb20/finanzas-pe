@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useBudget } from "../store";
-import { debtTotalPen, monthlyInterestPen, paidTowardDebt, toPen } from "../shared/calc";
-import { money, todayIso } from "../shared/format";
+import { amortization, debtTotalPen, monthlyInterestPen, paidTowardDebt, toPen } from "../shared/calc";
+import { money, nextDayOfMonth, shortDate, todayIso } from "../shared/format";
 import { uid, type Currency, type Debt, type DebtKind } from "../shared/types";
 import { Bar, Card, Empty, Metric, NumInput, PageHead, RemoveButton, Stat, Tag } from "../ui";
 
@@ -50,6 +50,12 @@ export function Deudas() {
                 debt={d}
                 paid={paidTowardDebt(b, d.id)}
                 rate={b.exchangeRate}
+                onPatch={(patch) =>
+                  update((prev) => ({
+                    ...prev,
+                    debts: prev.debts.map((x) => (x.id === d.id ? { ...x, ...patch } : x)),
+                  }))
+                }
                 onPay={(amount) =>
                   update((prev) => ({
                     ...prev,
@@ -82,6 +88,7 @@ function DebtForm() {
   const [rate, setRate] = useState(0);
   const [limit, setLimit] = useState(0);
   const [dueDay, setDueDay] = useState(0);
+  const [cutDay, setCutDay] = useState(0);
   const [seq, setSeq] = useState(0);
 
   const add = (e: FormEvent) => {
@@ -97,6 +104,8 @@ function DebtForm() {
       rate,
       limit: kind === "card" ? limit : 0,
       dueDay: Math.min(31, Math.floor(dueDay)),
+      cutDay: kind === "card" ? Math.min(31, Math.floor(cutDay)) : 0,
+      paymentPlan: 0,
     };
     update((prev) => ({ ...prev, debts: [...prev.debts, debt] }));
     setName("");
@@ -104,6 +113,7 @@ function DebtForm() {
     setRate(0);
     setLimit(0);
     setDueDay(0);
+    setCutDay(0);
     setSeq((s) => s + 1);
   };
 
@@ -159,6 +169,12 @@ function DebtForm() {
             <span className="label">Día de pago (1–31)</span>
             <NumInput key={`day-${seq}`} value={dueDay} onChange={(v) => setDueDay(Math.min(31, Math.floor(v)))} placeholder="—" />
           </label>
+          {kind === "card" && (
+            <label>
+              <span className="label">Día de corte (1–31)</span>
+              <NumInput key={`cut-${seq}`} value={cutDay} onChange={(v) => setCutDay(Math.min(31, Math.floor(v)))} placeholder="—" />
+            </label>
+          )}
         </div>
         <button type="submit" className="btn btn-primary w-full" disabled={!name.trim() || balance <= 0}>
           Agregar deuda
@@ -172,12 +188,14 @@ function DebtCard({
   debt: d,
   paid,
   rate,
+  onPatch,
   onPay,
   onDelete,
 }: {
   debt: Debt;
   paid: number;
   rate: number;
+  onPatch: (patch: Partial<Debt>) => void;
   onPay: (amount: number) => void;
   onDelete: () => void;
 }) {
@@ -187,6 +205,10 @@ function DebtCard({
   const unit = cur === "USD" ? "US$" : "S/";
   const interest = (d.balance * d.rate) / 100 / 12;
   const usage = d.kind === "card" && d.limit > 0 ? (d.balance / d.limit) * 100 : 0;
+  const today = todayIso();
+  const nextCut = d.cutDay > 0 ? nextDayOfMonth(d.cutDay, today) : "";
+  const nextDue = d.dueDay > 0 ? nextDayOfMonth(d.dueDay, today) : "";
+  const plan = d.balance > 0 && d.paymentPlan > 0 ? amortization(d.balance, d.rate, d.paymentPlan) : null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -233,10 +255,78 @@ function DebtCard({
         </div>
       )}
 
-      {d.dueDay > 0 && (
-        <p className="mt-3 text-xs text-muted">
-          Pago: día <span className="num text-ink">{d.dueDay}</span> de cada mes.
+      {(nextCut || nextDue) && (
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          {nextCut && (
+            <span>
+              Corte: día <span className="num text-ink">{d.cutDay}</span> · próximo{" "}
+              <span className="num text-ink">{shortDate(nextCut)}</span>
+            </span>
+          )}
+          {nextDue && (
+            <span>
+              Pago: día <span className="num text-ink">{d.dueDay}</span> · próximo{" "}
+              <span className="num text-ink">{shortDate(nextDue)}</span>
+            </span>
+          )}
         </p>
+      )}
+
+      {d.balance > 0 && (
+        <div className="mt-5 border-t border-line pt-4">
+          <label className="block max-w-[230px]">
+            <span className="label">Pago mensual planeado ({unit})</span>
+            <NumInput
+              value={d.paymentPlan}
+              onChange={(v) => onPatch({ paymentPlan: v })}
+              placeholder="0.00"
+              aria-label={`Pago mensual planeado de ${d.name || "la deuda"}`}
+            />
+          </label>
+          {d.paymentPlan > 0 && plan ? (
+            <div className="mt-4">
+              <div className="grid max-w-md grid-cols-2 gap-x-4 gap-y-4">
+                <Metric label="Cuotas restantes" value={`${plan.months} ${plan.months === 1 ? "mes" : "meses"}`} />
+                <Metric label="Interés total" value={money(plan.totalInterest, cur)} hint={`Pagas en total ${money(plan.totalPaid, cur)}`} />
+              </div>
+              <details className="group mt-4">
+                <summary className="cursor-pointer text-sm font-medium text-ink marker:text-accent">
+                  Ver cronograma mes a mes
+                </summary>
+                <div className="mt-3 max-h-80 overflow-auto rounded-sm border border-line">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-paper text-[10px] tracking-[0.1em] text-muted uppercase">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Mes</th>
+                        <th className="px-3 py-2 text-right font-semibold">Interés</th>
+                        <th className="px-3 py-2 text-right font-semibold">Capital</th>
+                        <th className="px-3 py-2 text-right font-semibold">Saldo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line/70">
+                      {plan.rows.map((r) => (
+                        <tr key={r.n} className="num">
+                          <td className="px-3 py-1.5 text-muted">{r.n}</td>
+                          <td className="px-3 py-1.5 text-right">{money(r.interest, cur)}</td>
+                          <td className="px-3 py-1.5 text-right">{money(r.principal, cur)}</td>
+                          <td className="px-3 py-1.5 text-right font-medium">{money(r.balance, cur)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+          ) : d.paymentPlan > 0 ? (
+            <p className="mt-2 text-xs text-accent">
+              Con {money(d.paymentPlan, cur)} al mes no cubres los intereses ({money(interest, cur)}); sube el monto o bajas la tasa.
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-muted">
+              Escribe cuánto piensas pagar al mes para estimar cuántas cuotas te faltan y cuánto pagarás de intereses.
+            </p>
+          )}
+        </div>
       )}
 
       <form onSubmit={submit} className="mt-5 flex flex-wrap items-end gap-2 border-t border-line pt-4">

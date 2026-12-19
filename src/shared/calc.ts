@@ -1,4 +1,4 @@
-import { ITEM_GROUPS, type Budget, type Currency, type Expense, type ItemGroup } from "./types";
+import { ITEM_GROUPS, type Budget, type Currency, type Expense, type ItemGroup, type PensionSystem } from "./types";
 
 /** Convierte a soles usando el tipo de cambio (S/ por US$). */
 export function toPen(amount: number, currency: Currency, rate: number): number {
@@ -91,4 +91,74 @@ export function goalProgress(saved: number, target: number): number {
 
 export function paidTowardDebt(b: Budget, debtId: string): number {
   return sum(b.payments.filter((p) => p.debtId === debtId).map((p) => p.amount));
+}
+
+/* ---------- Planilla Perú (cálculo referencial) ---------- */
+
+/** Descuento mensual por sistema pensionario, en % del sueldo bruto. */
+export function pensionRate(system: PensionSystem, afpCommission: number): number {
+  if (system === "onp") return 13;
+  if (system === "afp") return 10 + 1.37 + Math.max(0, afpCommission);
+  return 0;
+}
+
+export function pensionDiscount(sueldo: number, system: PensionSystem, afpCommission = 1.5): number {
+  return (Math.max(0, sueldo) * pensionRate(system, afpCommission)) / 100;
+}
+
+/** Gratificación de julio o diciembre: sueldo × meses/6 + bonificación extraordinaria (9% por defecto). */
+export function gratificacion(sueldo: number, months = 6, bonusRate = 0.09): { base: number; bonus: number; total: number } {
+  const s = Math.max(0, sueldo);
+  const m = Math.min(6, Math.max(0, months));
+  const base = (s * m) / 6;
+  const bonus = base * bonusRate;
+  return { base, bonus, total: base + bonus };
+}
+
+/** CTS de mayo o noviembre: (sueldo + 1/6 de gratificación) ÷ 12 × meses. */
+export function cts(sueldo: number, months = 6): { computable: number; deposit: number } {
+  const s = Math.max(0, sueldo);
+  const m = Math.min(6, Math.max(0, months));
+  const grat = (s * m) / 6;
+  const computable = s + grat / 6;
+  return { computable, deposit: (computable * m) / 12 };
+}
+
+/* ---------- Cronograma de deudas ---------- */
+
+export interface AmortRow {
+  n: number;
+  interest: number;
+  principal: number;
+  balance: number;
+}
+
+export interface AmortPlan {
+  months: number;
+  totalInterest: number;
+  totalPaid: number;
+  rows: AmortRow[];
+}
+
+/**
+ * Simula el pago de una deuda con cuota fija. Interés mensual = saldo × tasa anual ÷ 12
+ * (misma convención que monthlyInterestPen). Devuelve null si la cuota no cubre los
+ * intereses o si tardaría más de 360 meses.
+ */
+export function amortization(balance: number, annualRatePct: number, payment: number): AmortPlan | null {
+  if (!(balance > 0) || !(payment > 0)) return null;
+  const r = Math.max(0, annualRatePct) / 100 / 12;
+  if (payment <= balance * r) return null;
+  const rows: AmortRow[] = [];
+  let bal = balance;
+  let totalInterest = 0;
+  while (bal > 0.005 && rows.length < 360) {
+    const interest = bal * r;
+    const principal = Math.min(bal, payment - interest);
+    bal = Math.max(0, bal - principal);
+    totalInterest += interest;
+    rows.push({ n: rows.length + 1, interest, principal, balance: bal });
+  }
+  if (bal > 0.005) return null;
+  return { months: rows.length, totalInterest, totalPaid: balance + totalInterest, rows };
 }

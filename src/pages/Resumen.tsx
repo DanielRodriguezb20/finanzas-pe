@@ -177,7 +177,7 @@ export function Resumen() {
                     <path id="sello-resumen" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0" />
                   </defs>
                   <text fill="currentColor" fontSize="13" letterSpacing="2.4" fontFamily="Inter, system-ui, sans-serif">
-                    <textPath href="#sello-resumen">· FINANZAS PERSONALES · PERÚ · SOLES Y DÓLARES </textPath>
+                    <textPath href="#sello-resumen">· DEUNA · FINANZAS PERSONALES · PERÚ · SOLES Y DÓLARES </textPath>
                   </text>
                 </svg>
                 <span className="absolute inset-3 rounded-full border border-paper/15" />

@@ -1,20 +1,44 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useBudget } from "../store";
-import { money, todayIso } from "../shared/format";
+import { fetchMarketRate } from "../shared/rate";
+import { longDate, money, todayIso } from "../shared/format";
 import { INCOME_TYPES, parseBudget, type IncomeType } from "../shared/types";
 import { Card, NumInput, PageHead } from "../ui";
 
 export function Perfil() {
   const { budget: b, update, replace, reset } = useBudget();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [rateBusy, setRateBusy] = useState(false);
+  const [rateMsg, setRateMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const refreshRate = async () => {
+    setRateBusy(true);
+    setRateMsg(null);
+    try {
+      const r = await fetchMarketRate();
+      update((prev) => ({ ...prev, exchangeRate: r.rate, rateMeta: { source: "mercado", date: todayIso() } }));
+      setRateMsg(`Actualizado: US$ 1 = ${money(r.rate, "PEN", 3)}.`);
+    } catch {
+      setRateMsg("No se pudo actualizar (sin conexión o el proveedor no respondió). Se mantiene el último valor.");
+    } finally {
+      setRateBusy(false);
+    }
+  };
+
+  const rateSource =
+    b.rateMeta.source === "mercado"
+      ? `Referencia de mercado${b.rateMeta.date ? ` · ${longDate(b.rateMeta.date)}` : ""}`
+      : b.rateMeta.source === "bcrp"
+        ? `BCRP${b.rateMeta.date ? ` · ${longDate(b.rateMeta.date)}` : ""}`
+        : "Manual";
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(b, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `finanzas-respaldo-${todayIso()}.json`;
+    a.download = `deuna-respaldo-${todayIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setMsg({ ok: true, text: "Respaldo descargado. Guárdalo en un lugar seguro." });
@@ -92,19 +116,33 @@ export function Perfil() {
             <span className="label">Soles por dólar (S/ por US$)</span>
             <NumInput
               value={b.exchangeRate}
-              onChange={(v) => update((prev) => ({ ...prev, exchangeRate: v }))}
+              onChange={(v) =>
+                update((prev) => ({ ...prev, exchangeRate: v, rateMeta: { source: "manual", date: todayIso() } }))
+              }
               onBlur={() => {
-                if (b.exchangeRate <= 0) update((prev) => ({ ...prev, exchangeRate: 3.75 }));
+                if (b.exchangeRate <= 0)
+                  update((prev) => ({ ...prev, exchangeRate: 3.75, rateMeta: { source: "manual", date: todayIso() } }));
               }}
               placeholder="3.75"
             />
           </label>
-          <p className="mt-3 text-sm text-muted">
-            Hoy: <span className="num">US$ 1 = {money(b.exchangeRate > 0 ? b.exchangeRate : 0, "PEN")}</span>
-          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">
+              Hoy: <span className="num font-medium text-ink">US$ 1 = {money(b.exchangeRate > 0 ? b.exchangeRate : 0, "PEN", 3)}</span>
+              <span className="ml-2 text-xs">· {rateSource}</span>
+            </p>
+            <button type="button" className="btn btn-ghost h-8 px-3 text-xs" onClick={refreshRate} disabled={rateBusy}>
+              {rateBusy ? "Actualizando…" : "Actualizar ahora"}
+            </button>
+          </div>
+          {rateMsg && (
+            <p role="status" className="mt-2 text-xs leading-relaxed text-muted">
+              {rateMsg}
+            </p>
+          )}
           <p className="mt-3 text-xs leading-relaxed text-muted">
-            Se usa para tus cuentas, deudas, metas y bienes en dólares. Por ahora es manual; la conexión automática con el
-            BCRP llega en la fase con servidor.
+            Se actualiza solo una vez al día con la referencia diaria del mercado y guarda el último valor bueno. Si lo
+            editas a mano, queda como manual hasta mañana. El BCRP directo se conectará desde el servidor en la fase nube.
           </p>
         </Card>
       </div>

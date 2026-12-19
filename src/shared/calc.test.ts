@@ -1,22 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   accountsPen,
+  amortization,
   assetsPen,
   budgetedTotal,
+  cts,
   debtTotalPen,
   emergencyFundMonths,
   goalProgress,
+  gratificacion,
   groupTotal,
   monthlyInterestPen,
   netIncome,
   netWorthPen,
   paidTowardDebt,
+  pensionDiscount,
+  pensionRate,
   rule503020,
   spentByGroup,
   spentInMonth,
   toPen,
 } from "./calc";
-import { money, monthLabel, shiftMonth } from "./format";
+import { money, monthLabel, nextDayOfMonth, shiftMonth } from "./format";
 import { emptyBudget, parseBudget, type Budget } from "./types";
 
 function sample(): Budget {
@@ -43,8 +48,8 @@ function sample(): Budget {
   ];
   b.assets = [{ id: "as1", name: "Moto", value: 1000, currency: "USD" }];
   b.debts = [
-    { id: "d1", name: "Tarjeta", kind: "card", balance: 1000, currency: "PEN", rate: 24, limit: 2000, dueDay: 15 },
-    { id: "d2", name: "Préstamo USD", kind: "loan", balance: 100, currency: "USD", rate: 12, limit: 0, dueDay: 0 },
+    { id: "d1", name: "Tarjeta", kind: "card", balance: 1000, currency: "PEN", rate: 24, limit: 2000, dueDay: 15, cutDay: 28, paymentPlan: 100 },
+    { id: "d2", name: "Préstamo USD", kind: "loan", balance: 100, currency: "USD", rate: 12, limit: 0, dueDay: 0, cutDay: 0, paymentPlan: 0 },
   ];
   b.payments = [{ id: "p1", debtId: "d1", date: "2026-12-01", amount: 200 }];
   return b;
@@ -180,10 +185,79 @@ describe("parseBudget", () => {
     ]);
     expect(b.items.savings).toEqual([]);
     expect(b.expenses).toEqual([{ id: "x", date: "", itemId: "e1", amount: 20, note: "" }]);
-    expect(b.debts).toEqual([{ id: "d1", name: "Tarjeta", kind: "loan", balance: 100, currency: "PEN", rate: 0, limit: 50, dueDay: 31 }]);
+    expect(b.debts).toEqual([{ id: "d1", name: "Tarjeta", kind: "loan", balance: 100, currency: "PEN", rate: 0, limit: 50, dueDay: 31, cutDay: 0, paymentPlan: 0 }]);
     expect(b.payments).toEqual([{ id: "p1", debtId: "d1", date: "2026-12-01", amount: 10 }]);
     expect(b.accounts).toEqual([{ id: "a1", name: "Cuenta", kind: "available", balance: 10, currency: "PEN" }]);
     expect(b.goals).toEqual([{ id: "g1", name: "Meta", target: 100, saved: 10, currency: "USD", deadline: "" }]);
+    expect(b.peru).toEqual({ pension: "onp", afpCommission: 1.5, months: 6 });
+    expect(b.rateMeta).toEqual({ source: "manual", date: "" });
+  });
+
+  it("sanea planilla y tipo de cambio, y conserva valores válidos", () => {
+    const b = parseBudget({
+      peru: { pension: "afp", afpCommission: 1.25, months: 9 },
+      rateMeta: { source: "mercado", date: "2026-12-19" },
+    });
+    expect(b.peru).toEqual({ pension: "afp", afpCommission: 1.25, months: 6 });
+    expect(b.rateMeta).toEqual({ source: "mercado", date: "2026-12-19" });
+    const bad = parseBudget({ peru: { pension: "otro", afpCommission: 99, months: 0 }, rateMeta: { source: "x", date: "ayer" } });
+    expect(bad.peru).toEqual({ pension: "onp", afpCommission: 1.5, months: 6 });
+    expect(bad.rateMeta).toEqual({ source: "manual", date: "" });
+  });
+});
+
+describe("planilla Perú", () => {
+  it("calcula el descuento ONP (13%) y AFP (10% + prima + comisión)", () => {
+    expect(pensionRate("onp", 1.5)).toBe(13);
+    expect(pensionRate("none", 1.5)).toBe(0);
+    expect(pensionRate("afp", 1.5)).toBeCloseTo(12.87, 10);
+    expect(pensionDiscount(3000, "onp")).toBeCloseTo(390, 10);
+    expect(pensionDiscount(3000, "afp", 1.5)).toBeCloseTo(386.1, 10);
+    expect(pensionDiscount(-50, "onp")).toBe(0);
+  });
+
+  it("calcula gratificación con bono extraordinario y meses proporcionales", () => {
+    expect(gratificacion(3000, 6)).toEqual({ base: 3000, bonus: 270, total: 3270 });
+    expect(gratificacion(3000, 3)).toEqual({ base: 1500, bonus: 135, total: 1635 });
+    expect(gratificacion(3000, 12).base).toBe(3000);
+  });
+
+  it("calcula CTS semestral y proporcional", () => {
+    const full = cts(3000, 6);
+    expect(full.computable).toBeCloseTo(3500, 10);
+    expect(full.deposit).toBeCloseTo(1750, 10);
+    const half = cts(3000, 3);
+    expect(half.deposit).toBeCloseTo((3000 + 1500 / 6) / 4, 10);
+    expect(cts(0, 6).deposit).toBe(0);
+  });
+});
+
+describe("deudas: fechas y cronograma", () => {
+  it("encuentra la próxima fecha del día de pago o corte", () => {
+    expect(nextDayOfMonth(15, "2026-12-10")).toBe("2026-12-15");
+    expect(nextDayOfMonth(15, "2026-12-19")).toBe("2027-01-15");
+    expect(nextDayOfMonth(31, "2026-12-19")).toBe("2026-12-31");
+    expect(nextDayOfMonth(31, "2026-12-31")).toBe("2026-12-31");
+    expect(nextDayOfMonth(15, "2026-12-16")).toBe("2027-01-15");
+    expect(nextDayOfMonth(31, "2027-02-10")).toBe("2027-02-28");
+    expect(nextDayOfMonth(0, "2026-12-19")).toBe("");
+  });
+
+  it("simula el cronograma con cuota fija y suma intereses", () => {
+    const plan = amortization(1000, 24, 100);
+    expect(plan).not.toBeNull();
+    expect(plan!.months).toBe(12);
+    const last = plan!.rows[plan!.rows.length - 1];
+    expect(last.balance).toBeLessThanOrEqual(0.005);
+    expect(plan!.totalInterest).toBeCloseTo(plan!.rows.reduce((s, r) => s + r.interest, 0), 10);
+    expect(plan!.totalPaid).toBeCloseTo(1000 + plan!.totalInterest, 10);
+    expect(plan!.rows.reduce((s, r) => s + r.principal, 0)).toBeCloseTo(1000, 6);
+  });
+
+  it("rechaza cuotas que no cubren intereses y tasas cero terminan en una cuota por mes", () => {
+    expect(amortization(1000, 24, 20)).toBeNull();
+    expect(amortization(0, 24, 100)).toBeNull();
+    expect(amortization(1000, 0, 300)!.months).toBe(4);
   });
 });
 

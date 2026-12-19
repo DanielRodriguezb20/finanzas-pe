@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { emptyBudget, parseBudget, type Budget } from "./shared/types";
 
+/** Clave histórica: se mantiene para no perder los datos ya guardados en el navegador. */
 const STORAGE_KEY = "finanzas-pe:v1";
 
 function loadBudget(): Budget {
